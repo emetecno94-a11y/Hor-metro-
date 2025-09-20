@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>PARTE DIÁRIA - EQUIPAMENTO</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF + AutoTable para PDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <!-- html2canvas para PNG -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <style>
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-sky-50 via-white to-indigo-50 text-slate-800">
+  <div class="max-w-4xl mx-auto py-8 px-4">
+    <header class="mb-6">
+      <h1 class="text-2xl md:text-3xl font-extrabold text-sky-700 tracking-tight">PARTE DIÁRIA - EQUIPAMENTO</h1>
+      <p class="text-slate-500 text-sm mt-1">Registre cada ocorrência em uma coluna única, um campo abaixo do outro.</p>
+    </header>
+
+    <!-- Identificação -->
+    <section class="bg-white rounded-2xl shadow-xl border border-slate-200 p-6 mb-6">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-600 mb-1">EMPRESA</label>
+          <input id="empresa" type="text" class="w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" placeholder="Nome da empresa" />
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-slate-600 mb-1">DATA</label>
+          <input id="data" type="date" class="w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-semibold text-slate-600 mb-1">EQUIPAMENTO / IDENTIFICAÇÃO</label>
+          <input id="equipamento" type="text" class="w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" placeholder="Descrição do equipamento" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-sm font-semibold text-slate-600 mb-1">CÓDIGO</label>
+          <input id="codigo" type="text" class="w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" placeholder="Código do equipamento" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Registros -->
+    <div id="registrosContainer" class="space-y-4"></div>
+
+    <!-- Ações -->
+    <div class="mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 no-print">
+      <button id="addPrimeiro" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition shadow">
+        + Adicionar Novo Registro
+      </button>
+      <div class="flex-1"></div>
+      <button id="baixarPDF" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition shadow">
+        Baixar em PDF
+      </button>
+      <button id="baixarPNG" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 transition shadow">
+        Baixar em PNG
+      </button>
+    </div>
+
+    <p class="mt-3 text-xs text-slate-500 no-print">
+      O PDF organiza tudo em tabela para impressão/arquivo. O PNG é uma imagem para compartilhar rapidamente.
+    </p>
+  </div>
+
+  <script>
+    // Utilidades
+    function setTodayIfEmpty(input) {
+      if (!input.value) {
+        const t = new Date();
+        const yyyy = t.getFullYear();
+        const mm = String(t.getMonth() + 1).padStart(2, '0');
+        const dd = String(t.getDate()).padStart(2, '0');
+        input.value = `${yyyy}-${mm}-${dd}`;
+      }
+    }
+
+    const registrosContainer = document.getElementById('registrosContainer');
+    const addPrimeiroBtn = document.getElementById('addPrimeiro');
+    const baixarPDFBtn = document.getElementById('baixarPDF');
+    const baixarPNGBtn = document.getElementById('baixarPNG');
+
+    let registroSeq = 1;
+
+    function criarRegistro() {
+      const id = registroSeq++;
+      const wrap = document.createElement('section');
+      wrap.className = "bg-white rounded-2xl shadow-xl border border-slate-200 p-5";
+      wrap.innerHTML = `
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-semibold text-slate-700">Registro #${id}</h2>
+          <button type="button" class="btn-remover px-3 py-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition shadow">Remover</button>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Horímetro Inicial</label>
+            <input type="text" inputmode="decimal" placeholder="0,0" class="hori-ini w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Horímetro Final</label>
+            <input type="text" inputmode="decimal" placeholder="0,0" class="hori-fim w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Hora Inicial</label>
+            <input type="time" class="hora-ini w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Hora Final</label>
+            <input type="time" class="hora-fim w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Código de Serviço Executado</label>
+            <input type="text" placeholder="Ex.: S123" class="cod-serv w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+            <label class="block text-xs font-semibold text-slate-500 mt-2">Descrição do Serviço (Opcional)</label>
+            <textarea rows="3" class="desc-serv w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" placeholder="Detalhe o serviço executado, se necessário"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-sm font-semibold text-slate-600 mb-1">Código de Ocorrência</label>
+            <input type="text" placeholder="Ex.: O456" class="cod-ocor w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" />
+            <label class="block text-xs font-semibold text-slate-500 mt-2">Descrição da Ocorrência (Opcional)</label>
+            <textarea rows="3" class="desc-ocor w-full rounded-xl border-slate-300 focus:border-sky-500 focus:ring-sky-500" placeholder="Descreva a ocorrência, se necessário"></textarea>
+          </div>
+
+          <div class="pt-2 flex items-center justify-end">
+            <button type="button" class="btn-add px-4 py-2 rounded-xl bg-sky-600 text-white hover:bg-sky-700 transition shadow">
+              + Adicionar Novo Registro
+            </button>
+          </div>
+        </div>
+      `;
+
+      // Remover
+      wrap.querySelector('.btn-remover').addEventListener('click', () => {
+        wrap.remove();
+      });
+
+      // Adicionar abaixo
+      wrap.querySelector('.btn-add').addEventListener('click', () => {
+        const novo = criarRegistro();
+        wrap.after(novo);
+        novo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      return wrap;
+    }
+
+    function coletar() {
+      const cab = {
+        empresa: document.getElementById('empresa').value.trim(),
+        data: document.getElementById('data').value,
+        equipamento: document.getElementById('equipamento').value.trim(),
+        codigo: document.getElementById('codigo').value.trim(),
+      };
+      const linhas = [];
+      registrosContainer.querySelectorAll('section').forEach((card, idx) => {
+        linhas.push({
+          idx: idx + 1,
+          hIni: card.querySelector('.hori-ini').value.trim(),
+          hFim: card.querySelector('.hori-fim').value.trim(),
+          horaIni: card.querySelector('.hora-ini').value,
+          horaFim: card.querySelector('.hora-fim').value,
+          codServ: card.querySelector('.cod-serv').value.trim(),
+          descServ: card.querySelector('.desc-serv').value.trim(),
+          codOcor: card.querySelector('.cod-ocor').value.trim(),
+          descOcor: card.querySelector('.desc-ocor').value.trim()
+        });
+      });
+      return { cab, linhas };
+    }
+
+    async function gerarPDF() {
+      const { jsPDF } = window.jspdf;
+      const { cab, linhas } = coletar();
+
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+      const margin = 40;
+      let y = margin;
+
+      // Título
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.setTextColor(14, 165, 233);
+      doc.text('PARTE DIÁRIA - EQUIPAMENTO', margin, y);
+      y += 20;
+
+      // Cabeçalho
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.setTextColor(60, 72, 88);
+      doc.text(`EMPRESA: ${cab.empresa || '—'}    DATA: ${cab.data || '—'}`, margin, y); y += 16;
+      doc.text(`EQUIPAMENTO/IDENTIFICAÇÃO: ${cab.equipamento || '—'}`, margin, y); y += 16;
+      doc.text(`CÓDIGO: ${cab.codigo || '—'}`, margin, y); y += 16;
+
+      y += 8;
+
+      // Tabela
+      const head = [[
+        'Horímetro Inicial', 'Horímetro Final',
+        'Hora Inicial', 'Hora Final',
+        'Código Serviço', 'Desc. Serviço',
+        'Código Ocorrência', 'Desc. Ocorrência'
+      ]];
+
+      const body = (linhas.length ? linhas : [{ }]).map(l => ([
+        l.hIni || '—',
+        l.hFim || '—',
+        l.horaIni || '—',
+        l.horaFim || '—',
+        l.codServ || '—',
+        l.descServ || '—',
+        l.codOcor || '—',
+        l.descOcor || '—'
+      ]));
+
+      doc.autoTable({
+        head,
+        body,
+        startY: y,
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 6, lineColor: [203, 213, 225], lineWidth: 0.7 },
+        headStyles: { fillColor: [14, 165, 233], textColor: 255, halign: 'center' },
+        theme: 'grid',
+        margin: { left: margin, right: margin },
+        tableWidth: 'auto',
+        columnStyles: {
+          0: { cellWidth: 85 }, 1: { cellWidth: 85 },
+          2: { cellWidth: 70 }, 3: { cellWidth: 70 },
+          4: { cellWidth: 90 }, 5: { cellWidth: 150 },
+          6: { cellWidth: 110 }, 7: { cellWidth: 150 }
+        },
+        didDrawPage: function (data) {
+          const pageSize = doc.internal.pageSize;
+          const pageWidth = pageSize.getWidth();
+          const pageHeight = pageSize.getHeight();
+          doc.setFontSize(9);
+          doc.setTextColor(140);
+          const pageCount = doc.getNumberOfPages();
+          doc.text(`Gerado em: ${new Date().toLocaleString()}`, margin, pageHeight - 20);
+          doc.text(`Página ${data.pageNumber} de ${pageCount}`, pageWidth - margin, pageHeight - 20, { align: 'right' });
+        }
+      });
+
+      const dataNome = cab.data || new Date().toISOString().slice(0,10);
+      doc.save(`parte-diaria-${dataNome}.pdf`);
+    }
+
+    async function gerarPNG() {
+      const { cab, linhas } = coletar();
+
+      // Criar uma visualização de tabela temporária para captura
+      const overlay = document.createElement('div');
+      overlay.className = "fixed inset-0 bg-black/30 backdrop-blur-sm flex items-start justify-center p-6 z-50";
+      const sheet = document.createElement('div');
+      sheet.className = "bg-white rounded-2xl shadow-2xl border border-slate-200 w-[min(1100px,100%)] p-6";
+      sheet.innerHTML = `
+        <div class="mb-4">
+          <h2 class="text-xl font-bold text-sky-700">PARTE DIÁRIA - EQUIPAMENTO</h2>
+          <div class="text-sm text-slate-600 mt-1">
+            <div><span class="font-semibold">EMPRESA:</span> ${cab.empresa || '—'} &nbsp; <span class="font-semibold">DATA:</span> ${cab.data || '—'}</div>
+            <div><span class="font-semibold">EQUIPAMENTO/IDENTIFICAÇÃO:</span> ${cab.equipamento || '—'}</div>
+            <div><span class="font-semibold">CÓDIGO:</span> ${cab.codigo || '—'}</div>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm border border-slate-200 rounded-xl overflow-hidden">
+            <thead class="bg-sky-600 text-white">
+              <tr>
+                <th class="text-left font-semibold px-3 py-2">Horímetro Inicial</th>
+                <th class="text-left font-semibold px-3 py-2">Horímetro Final</th>
+                <th class="text-left font-semibold px-3 py-2">Hora Inicial</th>
+                <th class="text-left font-semibold px-3 py-2">Hora Final</th>
+                <th class="text-left font-semibold px-3 py-2">Código Serviço</th>
+                <th class="text-left font-semibold px-3 py-2">Desc. Serviço</th>
+                <th class="text-left font-semibold px-3 py-2">Código Ocorrência</th>
+                <th class="text-left font-semibold px-3 py-2">Desc. Ocorrência</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              ${ (linhas.length ? linhas : [{ }]).map(l => `
+                <tr class="bg-white">
+                  <td class="px-3 py-2">${l.hIni || '—'}</td>
+                  <td class="px-3 py-2">${l.hFim || '—'}</td>
+                  <td class="px-3 py-2">${l.horaIni || '—'}</td>
+                  <td class="px-3 py-2">${l.horaFim || '—'}</td>
+                  <td class="px-3 py-2">${l.codServ || '—'}</td>
+                  <td class="px-3 py-2 whitespace-pre-wrap">${(l.descServ || '—')}</td>
+                  <td class="px-3 py-2">${l.codOcor || '—'}</td>
+                  <td class="px-3 py-2 whitespace-pre-wrap">${(l.descOcor || '—')}</td>
+                </tr>
+              `).join('') }
+            </tbody>
+          </table>
+        </div>
+        <div class="mt-3 text-xs text-slate-500">Pré-visualização temporária apenas para gerar a imagem.</div>
+      `;
+      overlay.appendChild(sheet);
+      document.body.appendChild(overlay);
+
+      // Garantir render completo antes da captura
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const canvas = await html2canvas(sheet, { backgroundColor: '#ffffff', scale: 2, useCORS: true });
+      const dataURL = canvas.toDataURL('image/png');
+
+      // Download
+      const a = document.createElement('a');
+      const dataNome = cab.data || new Date().toISOString().slice(0,10);
+      a.href = dataURL;
+      a.download = `parte-diaria-${dataNome}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      overlay.remove();
+    }
+
+    function init() {
+      setTodayIfEmpty(document.getElementById('data'));
+
+      addPrimeiroBtn.addEventListener('click', () => {
+        const novo = criarRegistro();
+        if (!registrosContainer.children.length) registrosContainer.appendChild(novo);
+        else registrosContainer.lastElementChild.after(novo);
+        novo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      // Começa com um registro
+      addPrimeiroBtn.click();
+
+      baixarPDFBtn.addEventListener('click', (e) => { e.preventDefault(); gerarPDF(); });
+      baixarPNGBtn.addEventListener('click', (e) => { e.preventDefault(); gerarPNG(); });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'981e111336ecf1e3',t:'MTc1ODMzNzE2NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
